@@ -1,0 +1,24 @@
+# Segredos — nunca commitar
+secrets.json
+
+# Dados gerados pelo notebook
+*.csv
+*.tif
+*.geojson
+*.pkl
+*.png
+
+# Pastas com tiles baixados do Drive
+tile munick/
+tile*/
+
+# Python
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
+
+# Rastreados no git:
+# solar_farm_classification.ipynb
+# README.md
+# infer_tile.py
+# .gitignore
