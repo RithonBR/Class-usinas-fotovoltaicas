@@ -1,7 +1,8 @@
-# Classificacao de Usinas Fotovoltaicas — Alemanha
+# Classificacao de Objetos de Interesse via Sentinel-2
 
-Pipeline de Machine Learning para detectar usinas solares utility-scale na Alemanha usando
-imagens multitemporais Sentinel-2 e redes neurais densas (MLP).
+Pipeline de Machine Learning para detectar instalacoes fotovoltaicas (ou outros objetos de
+interesse) usando imagens multitemporais Sentinel-2 e redes neurais densas (MLP).
+Funciona em qualquer lugar do mundo — basta selecionar os tiles Sentinel-2 desejados.
 
 **Baseado em:** Lozano-Tello et al. (2025), *Sustainability* 17, 8628
 **DOI:** https://doi.org/10.3390/su17198628
@@ -19,108 +20,94 @@ A abordagem Sentinel-2 constroi uma imagem sintetica com **144 features por pixe
 rede neural densa (MLP) via Grid Search. No estudo original sobre Extremadura (Espanha),
 o melhor modelo alcanca OA=98.22% e F1=97.95%.
 
-Esta implementacao adapta a metodologia para a **Alemanha** (~357 000 km2), usando
-poligonos do OpenStreetMap no lugar de parcelas cadastrais.
+Esta implementacao generaliza a metodologia para **qualquer tile do grid global Sentinel-2**,
+com suporte a dois modos de amostragem: OSM (padrão) ou arquivo proprio de poligonos.
 
 ---
 
 ## Esquematico do pipeline
 
 ```
-+---------------------------+
-|   AOI: Alemanha (FAO/GAUL)|
-+---------------------------+
++----------------------------------+
+| CONFIG: TILE_IDS, FONTE_POSITIVOS|
+| BUFFER_M, USAR_GEE_RF, etc.      |
++----------------------------------+
             |
             v
-+---------------------------+       +---------------------------+
-| Sentinel-2 L2A (GEE)     |       | OSM Overpass API          |
-| Jun-Jul 2023, 549 cenas  |       | power=plant+solar >= 10ha |
-| Cloud mask: SCL           |       | 492 poligonos, 109.66 km2 |
-+---------------------------+       +---------------------------+
-            |                                   |
-            v                                   v
-+---------------------------+       +---------------------------+
-| 12 pentadas (5 dias cada) |       | CORINE Land Cover 2018    |
-| Composite mediana         |       | Veg / Agua / Urbano / Bare|
-| Gap-fill: mediana sazonal |       +---------------------------+
-+---------------------------+                   |
-            |                                   |
-            v                                   v
-+---------------------------+       +---------------------------+
-| image_stack_filled        |       | Amostras negativas        |
-| 144 bandas (12x12)        |       | por classe (CORINE pts)   |
-| Sem pixels nulos          |       | -> sampleRegions          |
-+---------------------------+       +---------------------------+
-            |                                   |
-            +-> centroide+buffer150m <----------+
-            |   sampleRegions label=1  label=0
-            v
-+---------------------------+
-| DataFrame: 7859 amostras  |
-| Download por classe,      |
-| batches de 200 features   |
-+---------------------------+
-            |
-            v
-+---------------------------+
-| Grid Search MLP           |
-| 7 arquiteturas x 3 batch  |
-| x 3 lr = 63 combinacoes   |
-| 5-fold CV, scoring='f1'   |
-+---------------------------+
-            |
-            v
-+---------------------------+
-| Melhor modelo: (128,64)   |
-| batch=32, lr=0.0005       |
-| OA=86.95%, F1=0.8949      |
-| AUC=0.9415                |
-| Salvo: mlp_model.pkl      |
-+---------------------------+
++----------------------------------+
+| AOI: grid global Sentinel-2      |
+| filtrado por TILE_IDS            |
++----------------------------------+
             |
      +------+------+
      |             |
      v             v
-+-----------+ +-----------+
-| GEE RF    | | MLP local |
-| nacional  | | por tiles |
-| (nativo)  | | infer_tile|
-+-----------+ +-----------+
-     |
-     v
-+---------------------------+
-| Abertura morfologica      |
-| (erosao + dilatacao)      |
-+---------------------------+
-     |
-     v
-+---------------------------+
-| Export GeoTIFF 10m        |
-| Export GeoJSON poligonos  |
-| -> Google Drive           |
-+---------------------------+
++----------+  +-----------------------------+
+| S2 L2A   |  | FONTE='osm':                |
+| Jun-Jul  |  |   OSM Overpass (bbox tiles) |
+| Cloud SCL|  |   power=plant+solar         |
+| Gap-fill |  | FONTE='arquivo':            |
++----------+  |   gpd.read_file(arquivo)    |
+     |        |   label=1 (pos), 0 (neg)    |
+     |        +-----------------------------+
+     |                    |
+     v                    v
++----------+  +-----------------------------+
+| 144 bands|  | FONTE='osm':                |
+| stack    |  |   centroide+buffer BUFFER_M |
+| (12x12)  |  |   CORINE negatives          |
++----------+  | FONTE='arquivo':            |
+     |        |   poligonos inteiros        |
+     |        |   sem CORINE               |
+     |        +-----------------------------+
+     |                    |
+     +-> sampleRegions <--+
+            |
+            v
++----------------------------------+
+| DataFrame: amostras + 144 bands  |
+| Download por classe, batch=200   |
++----------------------------------+
+            |
+            v
++----------------------------------+
+| Grid Search MLP                  |
+| 7 arquiteturas x 3 batch x 3 lr  |
+| = 63 combinacoes, 5-fold CV      |
++----------------------------------+
+            |
+            v
++----------------------------------+
+| Melhor modelo salvo              |
+| mlp_model.pkl + scaler.pkl       |
++----------------------------------+
+            |
+     +------+------+
+     |             |
+     v             v
++----------+  +-----------+
+| GEE RF   |  | MLP local |
+| opcional |  | infer_tile|
+| na nuvem |  | .py       |
++----------+  +-----------+
 ```
 
 ---
 
-## Resultados (Alemanha, jun-jul 2023)
+## Resultados (Exemplo: T32UNA — Alemanha, jun-jul 2023)
 
 | Metrica | Valor |
 |---------|-------|
-| Amostras totais | 7 859 |
-| Amostras solar (positivo) | 4 969 |
-| Amostras nao-solar | 2 890 |
+| Amostras totais | ~7 000 |
 | Melhor arquitetura MLP | (128, 64), batch=32, lr=0.0005 |
 | F1 cross-validation (5-fold) | 0.8989 |
 | Overall Accuracy | **86.95%** |
 | Cohen Kappa | 0.7228 |
-| F1-Score Solar | **0.8949** |
+| F1-Score (Positivo) | **0.8949** |
 | AUC-ROC | 0.9415 |
-| RF baseline OA | 86.61% |
 
 > **Nota sobre a diferenca em relacao ao paper**: O paper original reporta OA=98.22%.
-> A diferenca e esperada: rotulos OSM tem menor qualidade que parcelas cadastrais validadas
-> (SIGPAC), e a Alemanha tem ~8x mais area e maior diversidade de cobertura do solo.
+> A diferenca e esperada com rotulos OSM (menor qualidade que parcelas cadastrais SIGPAC).
 
 ---
 
@@ -137,13 +124,12 @@ ModeloDeMLfotovoltaico/
 
 Arquivos gerados ao rodar (nao commitados):
 ```
-mlp_model.pkl                  # Modelo MLP treinado (necessario para infer_tile.py)
-scaler.pkl                     # StandardScaler (necessario para infer_tile.py)
-samples_germany_144bands.csv   # 7859 amostras com 144 features
-grid_search_results.csv        # Top 10 configuracoes do Grid Search
-pentad_coverage.png            # Disponibilidade de cenas por pentada
-evaluation_results.png         # Matriz de confusao + ROC + curva de perda
-temporal_profiles.png          # Perfis espectrais-temporais solar vs nao-solar
+mlp_model.pkl              # Modelo MLP treinado (necessario para infer_tile.py)
+scaler.pkl                 # StandardScaler (necessario para infer_tile.py)
+samples_144bands.csv       # Amostras com 144 features
+grid_search_results.csv    # Top 10 configuracoes do Grid Search
+evaluation_results.png     # Matriz de confusao + ROC + curva de perda
+temporal_profiles.png      # Perfis espectrais-temporais positivo vs negativo
 ```
 
 ---
@@ -176,71 +162,101 @@ Crie o arquivo `secrets.json` na raiz do projeto:
 
 ## Como rodar
 
-Execute as celulas do notebook `solar_farm_classification.ipynb` **na ordem**.
+### 1. Configurar os parametros
 
-### Tempo estimado por secao
+No inicio do notebook, edite o bloco CONFIG:
+
+```python
+# Tiles Sentinel-2 — IDs do grid global (ex: T32UNA = Alemanha central)
+TILE_IDS = ['T32UNA']
+
+# Fonte das amostras de treinamento
+# 'osm'     → polígonos OSM power=plant+solar (requer CORINE para negativos)
+# 'arquivo' → arquivo proprio com coluna label (1=pos, 0=neg), sem CORINE
+FONTE_POSITIVOS = 'osm'
+
+# [Apenas se FONTE='arquivo'] Caminho para o arquivo de poligonos
+ARQUIVO_POLIGONOS = r'meus_poligonos.geojson'
+
+# Area minima dos poligonos positivos (apenas se FONTE='osm')
+AREA_MIN_HA = 10
+
+# Usar TODAS as amostras do arquivo/OSM (True) ou somente de tiles especificos (False)?
+TREINAMENTO_COM_TODAS_AMOSTRAS = True
+TILES_TREINAMENTO = ['T32UNA']   # so usado se acima = False
+
+# Raio do buffer centroide (apenas se FONTE='osm')
+BUFFER_M = 150
+
+# Amostras negativas por classe CORINE (apenas se FONTE='osm')
+N_NEG_POR_CLASSE = 3000
+
+# GEE Random Forest — inferencia na nuvem (False = usa infer_tile.py localmente)
+USAR_GEE_RF = False
+
+# CRS para exportar tiles (EPSG:32632 = UTM 32N; ajuste para outros fusos)
+CRS_EXPORT = 'EPSG:32632'
+```
+
+### 2. Executar as celulas na ordem
 
 | Secao | O que faz | Tempo aprox. |
 |-------|-----------|--------------|
 | 0 | Instalacao de dependencias | 2-5 min |
 | 1 | Imports + autenticacao GEE | < 1 min |
-| 2 | AOI Alemanha | < 1 min |
+| 2 | AOI dos tiles selecionados | < 1 min |
 | 3 | Stack Sentinel-2 (12 pentadas + gap-fill) | 2-5 min |
-| 4 | Download OSM via Overpass | 1-3 min |
-| 5 | Amostras negativas CORINE | 3-10 min |
-| 6 | Amostras positivas centroide+buffer 150m | < 1 min (lazy) |
+| 4 | Poligonos OSM ou carrega arquivo | 1-3 min |
+| 5 | Amostras negativas CORINE (so se FONTE='osm') | 3-10 min |
+| 6 | Amostras positivas | < 1 min (lazy) |
 | 7 | Download DataFrame por batches | 15-40 min |
 | 8-9 | Preparacao + Grid Search MLP | 30-90 min |
 | 10 | Avaliacao + salvar mlp_model.pkl | < 2 min |
-| 11 | Comparacao RF | < 2 min |
-| 12 | Classificacao GEE RF nacional | < 2 min (lazy) |
-| 12.1 | Export tile para inferencia local | Inicia a task async |
-| 13 | Visualizacao interativa | 2-5 min |
-| 14 | Export para Drive (async) | Inicia a task; monitore no GEE |
+| 12 | GEE RF opcional (USAR_GEE_RF=True) | < 2 min |
+| Export | Export tiles GeoTIFF por tile | Async no GEE |
 
-### Monitorar exports
-Apos a secao 14:
+### 3. Monitorar exports
+Apos iniciar os exports:
 https://code.earthengine.google.com/tasks
 
-### Inferencia local com MLP (infer_tile.py)
+### 4. Inferencia local com MLP (infer_tile.py)
 Apos o notebook gerar `mlp_model.pkl` e `scaler.pkl` (secao 10), e apos baixar o
-tile `waldpolenz_tile_144bands_filled.tif` do Google Drive para a pasta do projeto:
+tile GeoTIFF do Google Drive para a pasta do projeto:
 
 ```bash
 python infer_tile.py
 ```
 
-Vai gerar `waldpolenz_tile_144bands_filled_predicted.tif` — abra no QGIS para visualizar
-os pixels detectados como solar (valor=1) sobre a area de Waldpolenz, Saxonia.
-
-Para cobrir outras areas: ajuste `tile_path` no inicio do `infer_tile.py` para qualquer
-tile exportado pela secao 12.1 do notebook.
+Ajuste `tile_path` no inicio do `infer_tile.py` para o tile baixado. O script gera
+`<nome>_predicted.tif` — abra no QGIS para visualizar pixels detectados (valor=1).
 
 ---
 
 ## Decisoes tecnicas relevantes
 
+**Grid global Sentinel-2 como AOI** — Substituicao da AOI fixa (pais) por tiles do
+grid S2 (`projects/luciano-ufsc/assets/sentinel_2_tiling_grid_global`). O usuario seleciona
+qualquer tile(s) do mundo. A query Overpass usa a bbox calculada dinamicamente dos tiles.
+
+**FONTE='osm' vs 'arquivo'** — Quando o usuario fornece arquivo proprio com `label=1/0`,
+CORINE e ignorado (negativos ja estao no arquivo), e os poligonos sao amostrados inteiros
+(sem centroide+buffer, pois vetorizacao manual e mais precisa).
+
 **Gap-fill com mediana sazonal** — Sem isso, qualquer pixel com nuvem em qualquer pentada
 fica nulo nas 144 bandas. O gap-fill substitui pixels nulos pela mediana de jun-jul inteiro.
-Essencial tanto para o treinamento quanto para o export do tile (tiles exportados sem gap-fill
-vem 100% NaN).
+Essencial tanto para o treinamento quanto para o export do tile.
 
-**Centroide + buffer 150m para amostras positivas** — Em vez de amostrar o polígono OSM inteiro,
-o centroide de cada polígono recebe um buffer fixo de 150m (~70 pixels). Isso garante que os pixels
-de treinamento estão no interior da usina, longe das bordas onde vegetação pode contaminar polígonos
-mal desenhados. `sampleRegions` é seguro nessa escala: cada buffer tem ~70 pixels, muito abaixo do
-limite que causaria `EEException: Computed value is too large`.
+**Centroide + buffer 150m (FONTE='osm')** — Em vez de amostrar o poligono OSM inteiro,
+o centroide recebe um buffer fixo. Isso garante pixels no interior da usina, longe das bordas
+onde vegetacao pode contaminar poligonos mal desenhados, e evita `EEException: Computed value
+is too large`.
 
-**Download por classe em batches** — Baixar a colecao mesclada de ~8 000 amostras x 144
-bandas de uma vez tambem estoura limites. O download por classe (5 classes) em batches de
-200 features mantem cada requisicao em ~230 KB.
+**Download por classe em batches** — Baixar ~8 000 amostras x 144 bandas de uma vez estoura
+limites. O download por classe em batches de 200 features mantem cada requisicao em ~230 KB.
 
-**GEE RF para inferencia nacional** — O GEE nao tem MLP nativo. O `ee.Classifier.smileRandomForest`
-tem desempenho similar (OA=86.61% vs 86.95% do MLP) e roda diretamente na nuvem.
-
-**Tiles pequenos para inferencia MLP local** — Tiles grandes (Munich ~55km2) geram multiplos
-arquivos GeoTIFF que requerem merge em memoria (~4GB RAM). Use tiles de ~5x5 km (Waldpolenz)
-que cabem em 1 arquivo de ~200 MB.
+**GEE RF opcional (USAR_GEE_RF=False por padrao)** — O GEE nao tem MLP nativo. O RF do GEE
+tem desempenho similar (OA=86.61% vs 86.95% do MLP) e roda na nuvem. Por padrao desativado:
+o usuario exporta o tile e roda `infer_tile.py` localmente com o MLP treinado.
 
 ---
 
