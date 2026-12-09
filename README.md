@@ -194,6 +194,13 @@ N_NEG_POR_CLASSE = 3000
 # GEE Random Forest — inferencia na nuvem (False = usa infer_tile.py localmente)
 USAR_GEE_RF = False
 
+# Resolucao de amostragem para treinamento (metros)
+SCALE_M = 10
+
+# Resolucao do GeoTIFF exportado para inferencia local
+# 20m reduz o arquivo de ~57 GB para ~3-6 GB (COG/DEFLATE)
+EXPORT_SCALE_M = 20
+
 # CRS para exportar tiles (EPSG:32632 = UTM 32N; ajuste para outros fusos)
 CRS_EXPORT = 'EPSG:32632'
 ```
@@ -227,8 +234,20 @@ tile GeoTIFF do Google Drive para a pasta do projeto:
 python infer_tile.py
 ```
 
-Ajuste `tile_path` no inicio do `infer_tile.py` para o tile baixado. O script gera
+Ajuste `tile_path` no inicio do `infer_tile.py` para o tile baixado. O GEE pode dividir
+tiles grandes em multiplos shards — o script aceita ambos os casos via glob:
+
+```python
+# Arquivo unico
+tile_path = r'D:\tiles\T32UPU_144bands_filled.tif'
+
+# Multiplos shards (GEE divide automaticamente acima de ~2 GB por arquivo)
+tile_path = r'D:\tiles\T32UPU_144bands_filled*.tif'
+```
+
+O script faz mosaico automatico quando encontra multiplos arquivos e gera
 `<nome>_predicted.tif` — abra no QGIS para visualizar pixels detectados (valor=1).
+A area solar estimada e calculada a partir da resolucao real do arquivo (10m ou 20m).
 
 ---
 
@@ -253,6 +272,22 @@ is too large`.
 
 **Download por classe em batches** — Baixar ~8 000 amostras x 144 bandas de uma vez estoura
 limites. O download por classe em batches de 200 features mantem cada requisicao em ~230 KB.
+
+**Resolucao separada para treino e export** — `SCALE_M=10` controla o `sampleRegions`
+(qualidade das amostras de treinamento). `EXPORT_SCALE_M=20` controla o tile exportado para
+`infer_tile.py`. Exportar a 20m reduz o arquivo de ~57 GB para ~3-6 GB (COG + DEFLATE interno).
+
+**Export como Cloud Optimized GeoTIFF (COG)** — `formatOptions={'cloudOptimized': True}` ativa
+COG com DEFLATE. COG e o unico parametro de formatOptions aceito pelo GEE para GeoTIFF — nao
+ha parametro `compress` separado.
+
+**Retry com backoff no Overpass** — A query OSM tenta cada servidor ate 3 vezes com espera
+exponencial (0s, 5s, 15s) antes de tentar o proximo servidor. Necessario quando os servidores
+Overpass estao sobrecarregados (erros 502).
+
+**infer_tile.py aceita multiplos shards** — Para tiles grandes, o GEE divide o GeoTIFF em
+arquivos de ~2 GB. O script detecta automaticamente via glob e faz mosaico com `rasterio.merge`
+antes de classificar. A area solar e calculada pela resolucao real do arquivo.
 
 **GEE RF opcional (USAR_GEE_RF=False por padrao)** — O GEE nao tem MLP nativo. O RF do GEE
 tem desempenho similar (OA=86.61% vs 86.95% do MLP) e roda na nuvem. Por padrao desativado:
