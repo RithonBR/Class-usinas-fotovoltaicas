@@ -8,6 +8,11 @@ secrets.json
 *.pkl
 *.png
 
+# Excecao: imagens da pasta resultados (documentacao)
+!resultados/*.png
+!resultados/*.jpeg
+!resultados/*.jfif
+
 # Pastas com tiles baixados do Drive
 tile munick/
 tile*/
@@ -16,7 +21,7 @@ tile*/
 __pycache__/
 .ipynb_checkpoints/
 *.pyc
-
+*.tif.aux.xml
 # Rastreados no git:
 # solar_farm_classification.ipynb
 # README.md
