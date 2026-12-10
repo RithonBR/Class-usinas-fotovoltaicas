@@ -123,6 +123,10 @@ opcional   (MLP local)
 na nuvem
 ```
 
+| Processamento GEE | Arquivo GB RAW | Resultado Processado MLP |
+|:-:|:-:|:-:|
+| ![Processamento GEE](resultados/ProcessamentoGEE.png) | ![Arquivo RAW](resultados/Arquivos%20GB%20RAW.png) | ![Resultado ML](resultados/Resultados%20RAW%20Processado%20ML.png) |
+
 ---
 
 ## Pre-requisitos
