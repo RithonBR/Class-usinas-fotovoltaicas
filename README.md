@@ -24,27 +24,27 @@ Funciona em qualquer lugar do mundo — basta selecionar os tiles Sentinel-2 des
 
 ### Resultado 1
 
-| Sentinel-2 RGB | Classificação MLP |
+| Basemap Google | Classificação MLP |
 |:-:|:-:|
-| ![RGB 1](resultados/Resultado1RGB.jfif) | ![Predito 1](resultados/Resultado1PREDITO.jpeg) |
+| ![Basemap 1](resultados/Resultado1RGB.jfif) | ![Predito 1](resultados/Resultado1PREDITO.jpeg) |
 
 ### Resultado 2
 
-| Sentinel-2 RGB | Classificação MLP |
+| Basemap Google | Classificação MLP |
 |:-:|:-:|
-| ![RGB 2](resultados/Resultado2RGB.jpeg) | ![Predito 2](resultados/Resultado2PREDITO.jpeg) |
+| ![Basemap 2](resultados/Resultado2RGB.jpeg) | ![Predito 2](resultados/Resultado2PREDITO.jpeg) |
 
 ### Resultado 3
 
-| Sentinel-2 RGB | Classificação MLP |
+| Basemap Google | Classificação MLP |
 |:-:|:-:|
-| ![RGB 3](resultados/Resultado3RGB.jpeg) | ![Predito 3](resultados/Resultado3PREDITO.jpeg) |
+| ![Basemap 3](resultados/Resultado3RGB.jpeg) | ![Predito 3](resultados/Resultado3PREDITO.jpeg) |
 
 ### Resultado 4
 
-| Sentinel-2 RGB | Classificação MLP |
+| Basemap Google | Classificação MLP |
 |:-:|:-:|
-| ![RGB 4](resultados/Resultado4RGB.jpeg) | ![Predito 4](resultados/Resultado4PREDITO.jpeg) |
+| ![Basemap 4](resultados/Resultado4RGB.jpeg) | ![Predito 4](resultados/Resultado4PREDITO.jpeg) |
 
 ### Métricas de inferência (T32UPU)
 
