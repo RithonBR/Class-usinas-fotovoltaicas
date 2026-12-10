@@ -85,42 +85,76 @@ rede neural densa (MLP) via Grid Search. O pipeline generaliza a metodologia par
 **qualquer tile do grid global Sentinel-2**, com suporte a OSM ou arquivo próprio de polígonos.
 
 ```
-CONFIG: tiles S2, fonte amostras, resolucoes
-        |
-        v
-AOI: grid global Sentinel-2 → filtrado por TILE_IDS
-        |
-   +----+----+
-   |         |
-   v         v
-S2 L2A    Amostras positivas:
-Jun-Jul     FONTE='osm'     → OSM power=plant+solar
-Cloud SCL   FONTE='arquivo' → arquivo proprio label=1/0
-Gap-fill
-   |         |
-   v         v
-144 bands  Negativos (so se FONTE='osm'):
-stack        CORINE Land Cover 2018
-(12x12)      veg / agua / urbano / solo exposto
-   |         |
-   +-> sampleRegions <-+
-        |
-        v
-DataFrame: amostras + 144 features
-Download por classe (batch=200)
-        |
-        v
-Grid Search MLP (63 combinacoes, 5-fold CV)
-        |
-        v
-mlp_model.pkl + scaler.pkl
-        |
-   +----+----+
-   |         |
-   v         v
-GEE RF    infer_tile.py
-opcional   (MLP local)
-na nuvem
+┌─────────────────────────────────────────────────────────────────┐
+│  CONFIG                                                         │
+│  TILE_IDS · FONTE_POSITIVOS · SCALE_M · EXPORT_SCALE_M         │
+│  USAR_GEE_RF · CRS_EXPORT · AREA_MIN_HA · N_NEG_POR_CLASSE     │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  AOI — Grid Global Sentinel-2                                   │
+│  asset: sentinel_2_tiling_grid_global                           │
+│  filtra por TILE_IDS → dissolve → bbox lat/lon                  │
+└──────────────┬──────────────────────────┬───────────────────────┘
+               │                          │
+               ▼                          ▼
+┌──────────────────────────┐  ┌───────────────────────────────────┐
+│  Sentinel-2 L2A          │  │  Amostras de Treinamento          │
+│                          │  │                                   │
+│  Jun–Jul · 12 pêntadas   │  │  FONTE = 'osm'                    │
+│  Cloud mask via SCL      │  │  ├─ OSM Overpass (power=plant     │
+│  Resample → 10m bilinear │  │  │    + plant:source=solar)       │
+│  Gap-fill mediana sazonal│  │  │  retry backoff: 3x por server  │
+│                          │  │  ├─ Positivos: centroide          │
+│  12 bandas × 12 pêntadas │  │  │    + buffer 150m              │
+│  = 144 features/pixel    │  │  └─ Negativos: CORINE LC 2018    │
+│                          │  │       veg / água / urbano / solo  │
+│  ee.Algorithms.If para   │  │                                   │
+│  pêntadas vazias         │  │  FONTE = 'arquivo'                │
+└──────────┬───────────────┘  │  ├─ Polígonos label=1 (pos)      │
+           │                  │  ├─ Polígonos label=0 (neg)      │
+           │                  │  └─ CORINE não utilizado          │
+           │                  └──────────────┬────────────────────┘
+           │                                 │
+           └────────────┬────────────────────┘
+                        │  sampleRegions (SCALE_M=10m)
+                        ▼  batch=200 por classe
+┌─────────────────────────────────────────────────────────────────┐
+│  DataFrame — ~8 000 amostras × 144 features                     │
+│  StandardScaler · train/val split 70/30 · stratify             │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Grid Search MLP — 63 combinações · 5-fold CV                   │
+│                                                                 │
+│  Arquiteturas : (64,32) (128,64) (16,8) (32,16)                 │
+│                 (64,32,16) (32,16,8) (128,64,32)                │
+│  Batch size   : 32 · 64 · 128                                   │
+│  Learning rate: 0.0001 · 0.0005 · 0.001                        │
+│  Ativação: ReLU · Solver: Adam · Early stopping                 │
+└───────────────────────────┬─────────────────────────────────────┘
+                            │  melhor modelo
+                            ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  mlp_model.pkl  +  scaler.pkl                                   │
+│  OA=86.95% · Kappa=0.72 · F1=0.89 · AUC=0.94 (T32UNA)         │
+└──────────────┬──────────────────────────┬───────────────────────┘
+               │                          │
+               ▼                          ▼
+┌──────────────────────────┐  ┌───────────────────────────────────┐
+│  GEE RF (opcional)       │  │  Export → Google Drive            │
+│  USAR_GEE_RF = True      │  │  EXPORT_SCALE_M = 20m             │
+│                          │  │  COG + DEFLATE (~3-6 GB/tile)     │
+│  smileRandomForest       │  │  ~7h por tile no GEE batch        │
+│  200 árvores             │  │             │                     │
+│  classifica na nuvem     │  │             ▼                     │
+│  sem download            │  │  infer_tile.py (MLP local)        │
+│                          │  │  shards → inferência → mosaic     │
+│                          │  │  _predicted.tif (1 banda int8)    │
+│                          │  │  valor 1=solar · 0=não-solar      │
+└──────────────────────────┘  └───────────────────────────────────┘
 ```
 
 | Processamento GEE | Arquivo GB RAW | Resultado Processado MLP |
