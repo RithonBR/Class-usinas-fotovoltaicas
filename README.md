@@ -159,7 +159,7 @@ rede neural densa (MLP) via Grid Search. O pipeline generaliza a metodologia par
 
 | Processamento GEE | Arquivo GB RAW | Resultado Processado MLP |
 |:-:|:-:|:-:|
-| ![Processamento GEE](resultados/ProcessamentoGEE.png) | ![Arquivo RAW](resultados/Arquivos%20GB%20RAW.png) | ![Resultado ML](resultados/Resultados%20RAW%20Processado%20ML.png) |
+| ![Processamento GEE](resultados/ProcessamentoGEE.png) | ![Arquivo RAW](resultados/ArquivosGBRAW.png) | ![Resultado ML](resultados/ResultadosRAWProcessadoML.png) |
 
 ---
 
